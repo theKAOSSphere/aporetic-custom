@@ -1,0 +1,60 @@
+name: Build Aporetic Custom
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "private-build-plans.toml"
+      - ".github/workflows/build.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout config
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install ttfautohint
+        run: sudo apt-get update && sudo apt-get install -y ttfautohint
+
+      - name: Clone Iosevka
+        run: |
+          git clone --filter=blob:none https://github.com/be5invis/Iosevka.git iosevka
+          git -C iosevka checkout 8c63218
+
+      - name: Install dependencies
+        working-directory: iosevka
+        run: npm install
+
+      - name: Build Aporetic variants
+        working-directory: iosevka
+        run: |
+          cp ../private-build-plans.toml .
+          npm run build -- ttf::aporetic-sans-mono ttf::aporetic-sans ttf::aporetic-serif-mono ttf::aporetic-serif
+
+      - name: Package hinted TTFs
+        run: |
+          cd iosevka/dist
+          zip -r ../../aporetic-600-ttf.zip aporetic-sans-mono/TTF aporetic-sans/TTF aporetic-serif-mono/TTF aporetic-serif/TTF
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aporetic-600-ttf
+          path: aporetic-600-ttf.zip
+
+      - name: Attach to Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: aporetic-600-ttf.zip
